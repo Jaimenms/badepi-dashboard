@@ -73,13 +73,13 @@ function renderModelo(m) {
     const details = names.map(n => { const t = tabelas[n];
       const cols = Object.entries(t.columns).map(([c, ty]) => `<tr><td><code>${esc(c)}</code>${(t.key || []).includes(c) ? ' <span class="pill">chave</span>' : ''}</td><td>${esc(ty)}</td></tr>`).join('');
       return `<details class="table-def"${n.endsWith('_deposito') ? ' open' : ''}><summary><code>${esc(n)}</code><span class="meta">${fmt.int(t.rows)} linhas · ${Object.keys(t.columns).length} colunas${t.partitioned_by ? ' · particionada por ' + esc(t.partitioned_by) : ''} · <code>${esc(t.path)}</code></span></summary>
-        <p class="prose" style="margin:8px 0 10px">${esc(describe(n))}</p><table class="model-table"><thead><tr><th>Coluna</th><th>Tipo</th></tr></thead><tbody>${cols}</tbody></table></details>`; }).join('');
+        <p class="prose" style="margin:8px 0 10px">${esc(describe(n))}</p><div class="table-wrap"><table class="model-table"><thead><tr><th>Coluna</th><th>Tipo</th></tr></thead><tbody>${cols}</tbody></table></div></details>`; }).join('');
     const rel = (s.relacoes || []).map(r => `<tr><td><code>${esc(r.de)}</code></td><td><code>${esc(r.para)}</code></td><td>${esc(r.chave)}</td><td>${esc(r.cardinalidade)}</td></tr>`).join('');
     const totalRows = names.reduce((x, n) => x + tabelas[n].rows, 0);
     return `<div class="card" style="margin-bottom:22px" id="modelo-${a.slug}"><header><div class="titles"><h3 style="font-size:20px">${esc(a.label)} <span class="pill">prefixo ${esc(a.prefix)}_</span></h3><p class="sub">${names.length} tabelas · ${fmt.int(totalRows)} linhas · pasta <code>data/silver/${esc(a.slug)}/</code> · referência ${esc(s.data_referencia)} · construída em ${new Date(s.built_at).toLocaleString('pt-BR')} · <a href="${a.pagina}">painel</a></p></div></header>
       ${diagram(tabelas, s.relacoes || [])}
       <h4 style="margin:14px 0 6px;font-size:15px">Tabelas e colunas</h4>${details}
-      <h4 style="margin:18px 0 6px;font-size:15px">Relações</h4><table class="model-table"><thead><tr><th>De</th><th>Para</th><th>Chave</th><th>Cardinalidade</th></tr></thead><tbody>${rel}</tbody></table></div>`;
+      <h4 style="margin:18px 0 6px;font-size:15px">Relações</h4><div class="table-wrap"><table class="model-table"><thead><tr><th>De</th><th>Para</th><th>Chave</th><th>Cardinalidade</th></tr></thead><tbody>${rel}</tbody></table></div></div>`;
   }).join('');
 }
 const rank = n => (n.endsWith('_deposito') ? 0 : n.endsWith('_situacao') ? 1 : n.startsWith('dim_') ? 3 : 2);
