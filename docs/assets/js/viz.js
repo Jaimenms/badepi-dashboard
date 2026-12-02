@@ -121,12 +121,12 @@ export function register(id, build, opts = {}) {
 export function getState(id) { return registry.get(id)?.state; }
 export function rerender(id, setOpts) { const r = registry.get(id); if (r && r.chart) render(r, setOpts || { replaceMerge: ['series', 'xAxis', 'yAxis', 'legend', 'visualMap', 'graphic'] }); }
 function fitLegendTop(r, baseTop) {
-  if (!r.chart || !r.last?.option?.legend) return;
+  if (!r.chart || r.tableOpen || !r.chart.getWidth() || !r.last?.option?.legend || Array.isArray(r.last.option.grid)) return;
   const gridModel = r.chart.getModel()?.getComponent('grid');
   const legView = r.chart.getViewOfComponentModel(r.chart.getModel()?.getComponent('legend'));
   const lRect = legView?.group?.getBoundingRect?.();
   if (!gridModel || !lRect || !lRect.height) return;
-  const need = Math.max(baseTop, Math.ceil(lRect.y + lRect.height + 10));
+  const need = Math.max(baseTop, Math.ceil((legView.group.y || 0) + lRect.y + lRect.height + 16));
   if (gridModel.get('top') !== need) r.chart.setOption({ grid: { top: need } });
 }
 function render(r, setOpts = { notMerge: true }) {
@@ -161,7 +161,7 @@ function wireCard(r) {
     btn.textContent = r.tableOpen ? 'Gráfico' : 'Tabela';
     chartEl.classList.toggle('hidden', r.tableOpen);
     host.classList.toggle('hidden', !r.tableOpen);
-    if (r.tableOpen) { if (!r.chart) render(r); renderTable(r); } else r.chart?.resize();
+    if (r.tableOpen) { if (!r.chart) render(r); renderTable(r); } else { r.chart?.resize(); fitLegendTop(r, r.baseTop ?? 36); }
   });
   r.card.querySelectorAll('.seg').forEach(seg => {
     seg.addEventListener('click', e => {
