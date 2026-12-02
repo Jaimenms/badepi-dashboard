@@ -120,6 +120,15 @@ export function register(id, build, opts = {}) {
 }
 export function getState(id) { return registry.get(id)?.state; }
 export function rerender(id, setOpts) { const r = registry.get(id); if (r && r.chart) render(r, setOpts || { replaceMerge: ['series', 'xAxis', 'yAxis', 'legend', 'visualMap', 'graphic'] }); }
+function fitLegendTop(r, baseTop) {
+  if (!r.chart || r.tableOpen || !r.chart.getWidth() || !r.last?.option?.legend || Array.isArray(r.last.option.grid)) return;
+  const gridModel = r.chart.getModel()?.getComponent('grid');
+  const legView = r.chart.getViewOfComponentModel(r.chart.getModel()?.getComponent('legend'));
+  const lRect = legView?.group?.getBoundingRect?.();
+  if (!gridModel || !lRect || !lRect.height) return;
+  const need = Math.max(baseTop, Math.ceil((legView.group.y || 0) + lRect.y + lRect.height + 16));
+  if (gridModel.get('top') !== need) r.chart.setOption({ grid: { top: need } });
+}
 function render(r, setOpts = { notMerge: true }) {
   const el = r.card.querySelector('.chart');
   const t = tokens();
@@ -130,9 +139,9 @@ function render(r, setOpts = { notMerge: true }) {
   const xs = Array.isArray(opt.xAxis) ? opt.xAxis : [opt.xAxis];
   if (xs.some(x => x && x.name) && opt.grid && !Array.isArray(opt.grid)) opt.grid.bottom = Math.max(opt.grid.bottom || 0, 30);
   if (res.option.legend) opt.legend = deepMerge(legendDefaults(t), res.option.legend); else opt.legend = { show: false };
-  // em telas estreitas a legenda quebra em duas linhas: abre espaço acima do plot
-  if (res.option.legend && innerWidth < 640 && opt.grid && !Array.isArray(opt.grid)) opt.grid.top = Math.max(opt.grid.top || 0, 64);
+  r.baseTop = opt.grid && !Array.isArray(opt.grid) ? (opt.grid.top ?? 36) : 36;
   r.chart.setOption(opt, setOpts);
+  if (opt.grid && !Array.isArray(opt.grid)) fitLegendTop(r, r.baseTop);
   if (res.after) res.after(r.chart, r);
   if (r.tableOpen) renderTable(r);
 }
@@ -152,7 +161,7 @@ function wireCard(r) {
     btn.textContent = r.tableOpen ? 'Gráfico' : 'Tabela';
     chartEl.classList.toggle('hidden', r.tableOpen);
     host.classList.toggle('hidden', !r.tableOpen);
-    if (r.tableOpen) { if (!r.chart) render(r); renderTable(r); } else r.chart?.resize();
+    if (r.tableOpen) { if (!r.chart) render(r); renderTable(r); } else { r.chart?.resize(); fitLegendTop(r, r.baseTop ?? 36); }
   });
   r.card.querySelectorAll('.seg').forEach(seg => {
     seg.addEventListener('click', e => {
@@ -179,32 +188,51 @@ export function mountAll(ctx) {
     for (const e of entries) if (e.isIntersecting) { const r = registry.get(e.target.dataset.chart); if (r && !r.chart) render(r); io.unobserve(e.target); }
   }, { rootMargin: '160px 0px' });
   for (const r of registry.values()) { wireCard(r); io.observe(r.card); }
-  let to; window.addEventListener('resize', () => { clearTimeout(to); to = setTimeout(() => registry.forEach(r => r.chart?.resize()), 120); });
+  let to; window.addEventListener('resize', () => { clearTimeout(to); to = setTimeout(() => registry.forEach(r => { if (r.chart) { r.chart.resize(); fitLegendTop(r, r.baseTop ?? 36); } }), 120); });
   onThemeChange(() => registry.forEach(r => { if (r.chart) render(r, { notMerge: true }); }));
 }
 
 /* ---------- contadores animados ---------- */
-export function countUp(el, to, { decimals = 0, suffix = '', prefix = '', duration = 1500 } = {}) {
+function formatCount(to, { decimals = 0, suffix = '', prefix = '' } = {}) {
+  if (to == null || Number.isNaN(to)) return '–';
   const f = v => decimals ? new Intl.NumberFormat('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(v) : fmt.int(Math.round(v));
-  if (reducedMotion || to == null) { el.textContent = prefix + (to == null ? '–' : f(to)) + suffix; return; }
+  return prefix + f(to) + suffix;
+}
+export function countUp(el, to, { decimals = 0, suffix = '', prefix = '', duration = 1500 } = {}) {
+  const target = formatCount(to, { decimals, suffix, prefix });
+  if (reducedMotion || to == null || Number.isNaN(to)) { el.textContent = target; return; }
   const start = performance.now();
   const step = now => {
-    const p = Math.min(1, (now - start) / duration); const e = 1 - Math.pow(1 - p, 3);
-    el.textContent = prefix + f(to * e) + suffix;
+    const p = Math.max(0, Math.min(1, (now - start) / duration)); const e = 1 - Math.pow(1 - p, 3);
+    el.textContent = formatCount(to * e, { decimals, suffix, prefix });
     if (p < 1) requestAnimationFrame(step);
+    else el.textContent = target;
   };
   requestAnimationFrame(step);
 }
 export function countUpOnView(scope = document) {
+  const run = el => {
+    if (el.dataset.counted) return;
+    el.dataset.counted = '1';
+    const d = el.dataset;
+    const to = d.count === '' ? null : Number(d.count);
+    countUp(el, to, { decimals: Number(d.decimals || 0), suffix: d.suffix || '', prefix: d.prefix || '' });
+  };
   const io = new IntersectionObserver(entries => {
-    for (const e of entries) if (e.isIntersecting) {
-      const el = e.target; const d = el.dataset;
-      if (Number(d.count) >= 1e6 && el.parentElement?.classList.contains('big')) el.parentElement.classList.add('long');
-      countUp(el, Number(d.count), { decimals: Number(d.decimals || 0), suffix: d.suffix || '', prefix: d.prefix || '' });
-      io.unobserve(el);
-    }
-  }, { threshold: 0.4 });
-  scope.querySelectorAll('[data-count]').forEach(el => io.observe(el));
+    for (const e of entries) if (e.isIntersecting) { run(e.target); io.unobserve(e.target); }
+  }, { threshold: 0 });
+  scope.querySelectorAll('[data-count]').forEach(el => {
+    const d = el.dataset;
+    const to = d.count === '' ? null : Number(d.count);
+    if (to >= 1e6 && el.parentElement?.classList.contains('big')) el.parentElement.classList.add('long');
+    // Popula o valor real de imediato para evitar '–' preso fora da dobra ou em saltos por âncora
+    el.textContent = formatCount(to, { decimals: Number(d.decimals || 0), suffix: d.suffix || '', prefix: d.prefix || '' });
+    if (reducedMotion || to == null || Number.isNaN(to)) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom < 0) return;
+    if (rect.top < window.innerHeight) run(el);
+    else io.observe(el);
+  });
 }
 
 /* ---------- sparkline (tile) ---------- */
