@@ -120,6 +120,15 @@ export function register(id, build, opts = {}) {
 }
 export function getState(id) { return registry.get(id)?.state; }
 export function rerender(id, setOpts) { const r = registry.get(id); if (r && r.chart) render(r, setOpts || { replaceMerge: ['series', 'xAxis', 'yAxis', 'legend', 'visualMap', 'graphic'] }); }
+function fitLegendTop(r, baseTop) {
+  if (!r.chart || !r.last?.option?.legend) return;
+  const gridModel = r.chart.getModel()?.getComponent('grid');
+  const legView = r.chart.getViewOfComponentModel(r.chart.getModel()?.getComponent('legend'));
+  const lRect = legView?.group?.getBoundingRect?.();
+  if (!gridModel || !lRect || !lRect.height) return;
+  const need = Math.max(baseTop, Math.ceil(lRect.y + lRect.height + 10));
+  if (gridModel.get('top') !== need) r.chart.setOption({ grid: { top: need } });
+}
 function render(r, setOpts = { notMerge: true }) {
   const el = r.card.querySelector('.chart');
   const t = tokens();
@@ -130,9 +139,9 @@ function render(r, setOpts = { notMerge: true }) {
   const xs = Array.isArray(opt.xAxis) ? opt.xAxis : [opt.xAxis];
   if (xs.some(x => x && x.name) && opt.grid && !Array.isArray(opt.grid)) opt.grid.bottom = Math.max(opt.grid.bottom || 0, 30);
   if (res.option.legend) opt.legend = deepMerge(legendDefaults(t), res.option.legend); else opt.legend = { show: false };
-  // em telas estreitas a legenda quebra em duas linhas: abre espaço acima do plot
-  if (res.option.legend && innerWidth < 640 && opt.grid && !Array.isArray(opt.grid)) opt.grid.top = Math.max(opt.grid.top || 0, 64);
+  r.baseTop = opt.grid && !Array.isArray(opt.grid) ? (opt.grid.top ?? 36) : 36;
   r.chart.setOption(opt, setOpts);
+  if (opt.grid && !Array.isArray(opt.grid)) fitLegendTop(r, r.baseTop);
   if (res.after) res.after(r.chart, r);
   if (r.tableOpen) renderTable(r);
 }
@@ -179,7 +188,7 @@ export function mountAll(ctx) {
     for (const e of entries) if (e.isIntersecting) { const r = registry.get(e.target.dataset.chart); if (r && !r.chart) render(r); io.unobserve(e.target); }
   }, { rootMargin: '160px 0px' });
   for (const r of registry.values()) { wireCard(r); io.observe(r.card); }
-  let to; window.addEventListener('resize', () => { clearTimeout(to); to = setTimeout(() => registry.forEach(r => r.chart?.resize()), 120); });
+  let to; window.addEventListener('resize', () => { clearTimeout(to); to = setTimeout(() => registry.forEach(r => { if (r.chart) { r.chart.resize(); fitLegendTop(r, r.baseTop ?? 36); } }), 120); });
   onThemeChange(() => registry.forEach(r => { if (r.chart) render(r, { notMerge: true }); }));
 }
 
