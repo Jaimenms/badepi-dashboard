@@ -103,10 +103,7 @@ nav.primary a:hover, nav.primary a.active { background: var(--surface-2); color:
   .brand { min-width: 0; flex-shrink: 1; }
   .brand small { overflow: hidden; text-overflow: ellipsis; }
   #theme-toggle { margin-left: auto; }
-  nav.primary { order: 3; flex: 1 0 100%; width: 100%; margin-left: 0; }
-}
-@media (max-width: 640px) {
-  nav.primary { overflow-x: auto; scrollbar-width: none; }
+  nav.primary { order: 3; flex: 1 0 100%; width: 100%; margin-left: 0; overflow-x: auto; scrollbar-width: none; }
 }
 
 /* ---------- hero ---------- */

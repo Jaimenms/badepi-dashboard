@@ -194,15 +194,16 @@ export function mountAll(ctx) {
 
 /* ---------- contadores animados ---------- */
 function formatCount(to, { decimals = 0, suffix = '', prefix = '' } = {}) {
+  if (to == null || Number.isNaN(to)) return '–';
   const f = v => decimals ? new Intl.NumberFormat('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(v) : fmt.int(Math.round(v));
-  return prefix + (to == null || Number.isNaN(to) ? '–' : f(to)) + suffix;
+  return prefix + f(to) + suffix;
 }
 export function countUp(el, to, { decimals = 0, suffix = '', prefix = '', duration = 1500 } = {}) {
   const target = formatCount(to, { decimals, suffix, prefix });
   if (reducedMotion || to == null || Number.isNaN(to)) { el.textContent = target; return; }
   const start = performance.now();
   const step = now => {
-    const p = Math.min(1, (now - start) / duration); const e = 1 - Math.pow(1 - p, 3);
+    const p = Math.max(0, Math.min(1, (now - start) / duration)); const e = 1 - Math.pow(1 - p, 3);
     el.textContent = formatCount(to * e, { decimals, suffix, prefix });
     if (p < 1) requestAnimationFrame(step);
     else el.textContent = target;
