@@ -184,27 +184,45 @@ export function mountAll(ctx) {
 }
 
 /* ---------- contadores animados ---------- */
-export function countUp(el, to, { decimals = 0, suffix = '', prefix = '', duration = 1500 } = {}) {
+function formatCount(to, { decimals = 0, suffix = '', prefix = '' } = {}) {
   const f = v => decimals ? new Intl.NumberFormat('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(v) : fmt.int(Math.round(v));
-  if (reducedMotion || to == null) { el.textContent = prefix + (to == null ? '–' : f(to)) + suffix; return; }
+  return prefix + (to == null || Number.isNaN(to) ? '–' : f(to)) + suffix;
+}
+export function countUp(el, to, { decimals = 0, suffix = '', prefix = '', duration = 1500 } = {}) {
+  const target = formatCount(to, { decimals, suffix, prefix });
+  if (reducedMotion || to == null || Number.isNaN(to)) { el.textContent = target; return; }
   const start = performance.now();
   const step = now => {
     const p = Math.min(1, (now - start) / duration); const e = 1 - Math.pow(1 - p, 3);
-    el.textContent = prefix + f(to * e) + suffix;
+    el.textContent = formatCount(to * e, { decimals, suffix, prefix });
     if (p < 1) requestAnimationFrame(step);
+    else el.textContent = target;
   };
   requestAnimationFrame(step);
 }
 export function countUpOnView(scope = document) {
+  const run = el => {
+    if (el.dataset.counted) return;
+    el.dataset.counted = '1';
+    const d = el.dataset;
+    const to = d.count === '' ? null : Number(d.count);
+    countUp(el, to, { decimals: Number(d.decimals || 0), suffix: d.suffix || '', prefix: d.prefix || '' });
+  };
   const io = new IntersectionObserver(entries => {
-    for (const e of entries) if (e.isIntersecting) {
-      const el = e.target; const d = el.dataset;
-      if (Number(d.count) >= 1e6 && el.parentElement?.classList.contains('big')) el.parentElement.classList.add('long');
-      countUp(el, Number(d.count), { decimals: Number(d.decimals || 0), suffix: d.suffix || '', prefix: d.prefix || '' });
-      io.unobserve(el);
-    }
-  }, { threshold: 0.4 });
-  scope.querySelectorAll('[data-count]').forEach(el => io.observe(el));
+    for (const e of entries) if (e.isIntersecting) { run(e.target); io.unobserve(e.target); }
+  }, { threshold: 0 });
+  scope.querySelectorAll('[data-count]').forEach(el => {
+    const d = el.dataset;
+    const to = d.count === '' ? null : Number(d.count);
+    if (to >= 1e6 && el.parentElement?.classList.contains('big')) el.parentElement.classList.add('long');
+    // Popula o valor real de imediato para evitar '–' preso fora da dobra ou em saltos por âncora
+    el.textContent = formatCount(to, { decimals: Number(d.decimals || 0), suffix: d.suffix || '', prefix: d.prefix || '' });
+    if (reducedMotion || to == null || Number.isNaN(to)) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom < 0) return;
+    if (rect.top < window.innerHeight) run(el);
+    else io.observe(el);
+  });
 }
 
 /* ---------- sparkline (tile) ---------- */
